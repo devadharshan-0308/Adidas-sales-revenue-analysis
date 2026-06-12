@@ -3,9 +3,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 
-# ==========================================
-# PAGE CONFIGURATION
-# ==========================================
+# Set up the browser tab configuration and page layout
 st.set_page_config(
     page_title="Adidas US Sales & Revenue Dashboard",
     page_icon="📊",
@@ -13,16 +11,14 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Custom premium styling via CSS
+# Apply custom styling to make the metric cards look sleek and modern
 st.markdown("""
 <style>
-    /* Premium font and layout styling */
     .main .block-container {
         padding-top: 2rem;
         padding-bottom: 2rem;
     }
     
-    /* Custom style for KPI metrics cards */
     div[data-testid="stMetric"] {
         background-color: rgba(255, 255, 255, 0.05);
         border: 1px solid rgba(255, 255, 255, 0.1);
@@ -38,33 +34,29 @@ st.markdown("""
         border-color: #6366f1;
     }
     
-    /* Dark mode vs light mode adaptive styles */
     .stApp {
         background-attachment: fixed;
     }
 </style>
 """, unsafe_allow_html=True)
 
-# ==========================================
-# DATA LOADING (CACHED)
-# ==========================================
+# Cache data loading so the dashboard stays fast when switching filters
 @st.cache_data
 def load_data():
-    # Read Excel dataset skipping empty header titles
+    # Load the sheet. We skip the first 4 rows as they are blank/title blocks in the Excel file
     df = pd.read_excel('Adidas US Sales Datasets.xlsx', skiprows=4, usecols='B:N')
     
-    # Parse invoice date
+    # Standardize the date formats
     df['Invoice Date'] = pd.to_datetime(df['Invoice Date'])
     
-    # Clean numeric fields if formatted as string
+    # Strip formatting characters from numeric fields if Excel parsed them as strings
     numeric_fields = ['Price per Unit', 'Units Sold', 'Total Sales', 'Operating Profit', 'Operating Margin']
     for field in numeric_fields:
         if df[field].dtype == 'object':
             df[field] = df[field].astype(str).str.replace('$', '').str.replace(',', '').str.replace('%', '')
             df[field] = pd.to_numeric(df[field])
             
-    # Normalize margin from percent representation if it's decimal
-    # e.g., if max is 1.0, it's a decimal, otherwise it's percentage format
+    # Normalize operating margin format (convert 0.45 to 45%) if stored as decimals
     if df['Operating Margin'].max() <= 1.0:
         df['Operating Margin'] = df['Operating Margin'] * 100
         
@@ -74,33 +66,28 @@ try:
     df = load_data()
 except Exception as e:
     st.error(f"Error loading Excel dataset: {e}")
-    st.info("Make sure the file 'Adidas US Sales Datasets.xlsx' is in the same directory.")
+    st.info("Please make sure 'Adidas US Sales Datasets.xlsx' is present in the workspace directory.")
     st.stop()
 
-# ==========================================
-# SIDEBAR FILTERS
-# ==========================================
+# Sidebar layout for user control filters
 st.sidebar.image("https://upload.wikimedia.org/wikipedia/commons/2/20/Adidas_Logo.svg", width=80)
 st.sidebar.title("Interactive Filters")
 st.sidebar.markdown("Filter dashboard widgets reactively in real time:")
 
-# Retailer Filter
+# Dropdown options for selecting specific categories
 all_retailers = sorted(df['Retailer'].unique())
 selected_retailer = st.sidebar.selectbox("Retailer", ["All Retailers"] + list(all_retailers))
 
-# Product Filter
 all_products = sorted(df['Product'].unique())
 selected_product = st.sidebar.selectbox("Product Line", ["All Products"] + list(all_products))
 
-# Region Filter
 all_regions = sorted(df['Region'].unique())
 selected_region = st.sidebar.selectbox("Region", ["All Regions"] + list(all_regions))
 
-# Sales Method Filter
 all_methods = sorted(df['Sales Method'].unique())
 selected_method = st.sidebar.selectbox("Sales Method", ["All Methods"] + list(all_methods))
 
-# Apply Filter logic
+# Create a filtered copy of the dataframe based on the user's selections
 filtered_df = df.copy()
 
 if selected_retailer != "All Retailers":
@@ -115,21 +102,16 @@ if selected_region != "All Regions":
 if selected_method != "All Methods":
     filtered_df = filtered_df[filtered_df['Sales Method'] == selected_method]
 
-# Reset filters helper
+# Quick button to reset all selects back to default
 if st.sidebar.button("Clear All Filters"):
     st.rerun()
 
-# ==========================================
-# MAIN CONTENT
-# ==========================================
+# Dashboard Main Header
 st.title("📈 Adidas US Sales & Revenue Dashboard")
 st.markdown("A premium visual tracking dashboard designed for Business Intelligence and Sales Performance analysis.")
-
 st.markdown("---")
 
-# ==========================================
-# KPI CARD METRICS
-# ==========================================
+# Layout columns for displaying Key Performance Indicators (KPIs)
 kpi1, kpi2, kpi3, kpi4, kpi5 = st.columns(5)
 
 total_sales = filtered_df['Total Sales'].sum()
@@ -138,7 +120,7 @@ total_units = filtered_df['Units Sold'].sum()
 avg_margin = filtered_df['Operating Margin'].mean()
 avg_price = total_sales / total_units if total_units > 0 else 0
 
-# Format display helpers
+# Helper function to format large numbers to millions for readable displays
 def format_millions(val):
     if val >= 1_000_000:
         return f"${val / 1_000_000:.2f}M"
@@ -176,14 +158,12 @@ kpi5.metric(
 
 st.markdown("---")
 
-# ==========================================
-# GRAPH VISUALIZATIONS
-# ==========================================
+# Layout grid for data visualizations
 col1, col2 = st.columns(2)
 
 with col1:
     st.subheader("📅 Monthly Sales & Revenue Trend")
-    # Resample sales by month
+    # Group and aggregate sales monthly
     monthly_trend = filtered_df.set_index('Invoice Date').resample('ME')[['Total Sales', 'Operating Profit']].sum().reset_index()
     
     fig_trend = go.Figure()
@@ -274,9 +254,7 @@ with col4:
 
 st.markdown("---")
 
-# ==========================================
-# RAW DATA EXPLORER
-# ==========================================
+# Search and table explore utilities
 st.subheader("🔍 Interactive Data Explorer")
 search_term = st.text_input("Search raw dataset by Product, Retailer, City, State, or Method:", "")
 
@@ -296,7 +274,7 @@ else:
 
 st.write(f"Showing **{len(display_df):,}** of **{len(filtered_df):,}** filtered rows:")
 
-# Format table values nicely
+# Format numeric values nicely for user reading in table
 formatted_display_df = display_df.copy()
 formatted_display_df['Invoice Date'] = formatted_display_df['Invoice Date'].dt.strftime('%m/%d/%Y')
 formatted_display_df['Price per Unit'] = formatted_display_df['Price per Unit'].map('${:,.2f}'.format)
